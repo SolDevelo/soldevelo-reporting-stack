@@ -100,6 +100,7 @@ Key env var groups: `SOURCE_PG_*` (source database), `DEBEZIUM_*` (CDC settings)
 
 - **Shell scripts**: bash strict mode (`set -euo pipefail`), source `.env` from repo root, use `python3 -c` for JSON processing
 - **Indentation**: 2 spaces default; 4 spaces for Python; tabs for Makefile (per `.editorconfig`)
+- **Secrets in output**: scripts run in CI consoles and container logs, so never print a Kafka Connect `/config` response, a rendered connector config or any `*password*` value unmasked; new code keeps secrets out of command-line arguments too (stdin or a pass-through `-e VAR`; older scripts still pass them as arguments)
 - **SQL**: lowercase keywords, 2-space indent
 - **Python**: PEP 8
 - Contributions follow `CONTRIBUTING.md`: conventional commits, feature branches, AGPL-3.0

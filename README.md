@@ -218,6 +218,8 @@ For a detailed breakdown of latency at each pipeline layer, see [docs/architectu
 
 **Default credentials are for development only.** Before any production or internet-exposed deployment, change all passwords in `.env`: `SOURCE_PG_PASSWORD`, `CLICKHOUSE_PASSWORD`, `AIRFLOW_DB_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `SUPERSET_ADMIN_PASSWORD`, and `SUPERSET_SECRET_KEY`.
 
+**Scripts must not print secrets.** `make setup`, the watchdog and the recovery scripts run in CI consoles and container logs. A Kafka Connect `/config` response echoes the whole connector config, `database.password` included, so `register-connector.sh` masks it; any new script that prints a connector config or a `*password*` value must do the same. If a password has already been printed, rotate it: masking does not invalidate it.
+
 **Service ports are exposed on the host.** By default, Kafka UI (9080), Kafka Connect (8083), ClickHouse (8123), Airflow (8080), and Superset (8088) are accessible on all interfaces. In production, restrict access with firewall rules or bind to localhost only. Port variables (e.g., `AIRFLOW_PORT`) control host mappings — changing them does not affect inter-container communication.
 
 **Docker socket access.** The Airflow scheduler mounts `/var/run/docker.sock` to invoke dbt via Docker. This grants the container root-equivalent access to the Docker daemon. This is standard for CI/CD-style workloads but should be understood: a compromised Airflow scheduler could control any container on the host. In production, consider using a Docker socket proxy or running Airflow outside of Docker.

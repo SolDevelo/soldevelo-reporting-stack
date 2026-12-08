@@ -99,9 +99,9 @@ preflight_publication_membership() {
 
   local pub_tables_file
   pub_tables_file=$(mktemp)
-  if ! docker run --rm \
+  if ! PGPASSWORD="${SOURCE_PG_PASSWORD:-}" docker run --rm \
         --network reporting-shared \
-        -e PGPASSWORD="${SOURCE_PG_PASSWORD:-}" \
+        -e PGPASSWORD \
         "${POSTGRES_IMAGE:-postgres:17-alpine}" \
         psql --host="$SOURCE_PG_HOST" --port="${SOURCE_PG_PORT:-5432}" \
              --username="${SOURCE_PG_USER:-postgres}" --dbname="${SOURCE_PG_DB:-postgres}" \
@@ -203,12 +203,29 @@ trap "rm -f $TMPFILE" EXIT
 HTTP_CODE=$(curl -s -o "$TMPFILE" -w "%{http_code}" \
   -X PUT \
   -H "Content-Type: application/json" \
-  -d "$CONFIG_JSON" \
-  "${CONNECT_URL}/connectors/${CONNECTOR_NAME}/config")
+  --data-binary @- \
+  "${CONNECT_URL}/connectors/${CONNECTOR_NAME}/config" <<< "$CONFIG_JSON")
 
 echo "HTTP $HTTP_CODE"
-cat "$TMPFILE"
-echo
+# The response echoes the whole config, and error messages may quote values; never let the password reach a log
+SECRET="${SOURCE_PG_PASSWORD:-}" python3 - "$TMPFILE" <<'PY'
+import json, os, sys
+with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
+    out = f.read()
+try:
+    body = json.loads(out)
+    config = body.get("config") or {}
+    for key in config:
+        if "password" in key.lower():
+            config[key] = "***"
+    out = json.dumps(body, indent=2)
+except (ValueError, AttributeError, TypeError):
+    pass
+secret = os.environ["SECRET"]
+if secret:
+    out = out.replace(secret, "***").replace(json.dumps(secret)[1:-1], "***")
+print(out)
+PY
 
 if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
   echo "Connector registered successfully."
